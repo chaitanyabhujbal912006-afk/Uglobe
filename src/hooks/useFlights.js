@@ -99,6 +99,7 @@ export function useFlights() {
   const [flights,     setFlights]     = useState([])
   const [status,      setStatus]      = useState('loading')
   const [lastUpdated, setLastUpdated] = useState(null)
+  const [isMockData,  setIsMockData]  = useState(false)
   const hasLoadedOnce = useRef(false)
 
   useEffect(() => {
@@ -133,6 +134,7 @@ export function useFlights() {
         if (!cancelled) {
           setFlights(parsed)
           setStatus('live')
+          setIsMockData(false)
           setLastUpdated(new Date())
           hasLoadedOnce.current = true
         }
@@ -145,9 +147,10 @@ export function useFlights() {
           // Only replace with mocks on the first load; keep real data on retry failures
           if (!hasLoadedOnce.current) {
             setFlights(generateMockFlights())
+            setIsMockData(true)
             hasLoadedOnce.current = true
           }
-          setStatus('live') // don't alarm the user — globe still shows aircraft
+          setStatus('error')
           setLastUpdated(new Date())
         }
       } finally {
@@ -165,5 +168,5 @@ export function useFlights() {
     }
   }, [])
 
-  return { flights, status, lastUpdated }
+  return { flights, status, lastUpdated, isMockData }
 }

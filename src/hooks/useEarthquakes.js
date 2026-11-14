@@ -35,6 +35,7 @@ function generateMockEarthquakes() {
 export function useEarthquakes() {
   const [earthquakes, setEarthquakes] = useState([])
   const [status, setStatus] = useState('loading')
+  const [isMockData, setIsMockData] = useState(false)
 
   useEffect(() => {
     let isMounted = true
@@ -59,12 +60,14 @@ export function useEarthquakes() {
         if (isMounted) {
           setEarthquakes(list.length ? list : generateMockEarthquakes())
           setStatus('live')
+          setIsMockData(list.length === 0)
         }
       } catch (err) {
         console.warn('USGS 2.5_week GeoJSON fetch failed, using fallback mock dataset:', err)
         if (isMounted) {
           setEarthquakes(generateMockEarthquakes())
-          setStatus('live')
+          setStatus('error')
+          setIsMockData(true)
         }
       }
     }
@@ -77,5 +80,5 @@ export function useEarthquakes() {
     }
   }, [])
 
-  return { earthquakes, status }
+  return { earthquakes, status, isMockData }
 }

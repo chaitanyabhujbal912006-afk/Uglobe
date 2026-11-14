@@ -34,6 +34,7 @@ function generateMockSatellites() {
 export function useSatellites() {
   const [satellites, setSatellites] = useState([])
   const [status, setStatus] = useState('loading')
+  const [isMockData, setIsMockData] = useState(false)
 
   useEffect(() => {
     let isMounted = true
@@ -64,12 +65,14 @@ export function useSatellites() {
         if (isMounted) {
           setSatellites(list.length ? list : generateMockSatellites())
           setStatus('live')
+          setIsMockData(list.length === 0)
         }
       } catch (err) {
         console.warn('CelesTrak satellite fetch failed, using fallback mock data:', err)
         if (isMounted) {
           setSatellites(generateMockSatellites())
-          setStatus('live')
+          setStatus('error')
+          setIsMockData(true)
         }
       }
     }
@@ -82,5 +85,5 @@ export function useSatellites() {
     }
   }, [])
 
-  return { satellites, status }
+  return { satellites, status, isMockData }
 }
