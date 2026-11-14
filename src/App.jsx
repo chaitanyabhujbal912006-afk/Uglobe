@@ -3,6 +3,7 @@ import Globe from './components/Globe.jsx'
 import InfoPanel from './components/InfoPanel.jsx'
 import TargetFeedDrawer from './components/TargetFeedDrawer.jsx'
 import IntelModal from './components/IntelModal.jsx'
+import LoadingScreen from './components/LoadingScreen.jsx'
 import { useFlights } from './hooks/useFlights.js'
 import { useEarthquakes } from './hooks/useEarthquakes.js'
 import { useSatellites } from './hooks/useSatellites.js'
@@ -22,9 +23,11 @@ import {
 } from './utils/soundEngine.js'
 
 export default function App() {
-  const { flights, status: flightStatus, lastUpdated } = useFlights()
-  const { earthquakes } = useEarthquakes()
-  const { satellites } = useSatellites()
+  const { flights, status: flightStatus, lastUpdated, isMockData: flightsMock } = useFlights()
+  const { earthquakes, isMockData: earthquakesMock } = useEarthquakes()
+  const { satellites, isMockData: satellitesMock } = useSatellites()
+
+  const [isInitialLoading, setIsInitialLoading] = useState(true)
 
   const [selectedTarget, setSelectedTarget] = useState(null)
   const [filterQuery, setFilterQuery] = useState('')
@@ -64,6 +67,14 @@ export default function App() {
     }, 1000)
     return () => clearInterval(timer)
   }, [])
+
+  // Initial loading screen - show until all data sources have loaded
+  useEffect(() => {
+    if (flightStatus !== 'loading' && flights.length > 0) {
+      const timer = setTimeout(() => setIsInitialLoading(false), 800)
+      return () => clearTimeout(timer)
+    }
+  }, [flightStatus, flights.length])
 
   // WebGL Real-time FPS Monitor
   useEffect(() => {
@@ -286,8 +297,19 @@ export default function App() {
       )
     : null
 
+  const anyMockData = flightsMock || satellitesMock || earthquakesMock
+
+  if (isInitialLoading) {
+    return <LoadingScreen message="Initializing Telemetry..." subtext="Connecting to OpenSky Network, CelesTrak, and USGS..." />
+  }
+
   return (
     <div className="app-shell">
+      {anyMockData && (
+        <div className="mock-data-badge" role="alert" aria-live="polite">
+          FALLBACK DATA MODE
+        </div>
+      )}
       <Globe
         flights={flights}
         earthquakes={earthquakes}
