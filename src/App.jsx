@@ -70,11 +70,11 @@ export default function App() {
 
   // Initial loading screen - show until all data sources have loaded
   useEffect(() => {
-    if (flightStatus !== 'loading' && flights.length > 0) {
+    if (flightStatus !== 'loading') {
       const timer = setTimeout(() => setIsInitialLoading(false), 800)
       return () => clearTimeout(timer)
     }
-  }, [flightStatus, flights.length])
+  }, [flightStatus])
 
   // WebGL Real-time FPS Monitor
   useEffect(() => {
