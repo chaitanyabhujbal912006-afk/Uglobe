@@ -923,20 +923,23 @@ export default function Globe({
     scene.add(globeGroup)
     globeGroupRef.current = globeGroup
 
-    // Earth — Shader supporting Grid, Solar Day/Night, and High-Contrast Night modes
-    const earthGeometry = new THREE.SphereGeometry(GLOBE_RADIUS, 64, 64)
+    // Earth — Enhanced Shader with better visuals
+    const earthGeometry = new THREE.SphereGeometry(GLOBE_RADIUS, 128, 128)
     const earthMaterial = new THREE.ShaderMaterial({
       uniforms: {
         sunDirection: { value: SUN_DIR.clone() },
         uRenderMode:  { value: 0.0 }, // 0 = grid, 1 = solar, 2 = night
+        uTime: { value: 0.0 },
       },
       vertexShader: `
         varying vec2 vUv;
         varying vec3 vWorldNormal;
         varying vec3 vViewDir;
+        varying vec3 vWorldPos;
         void main() {
           vUv = uv;
           vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vWorldPos = worldPos.xyz;
           vWorldNormal = normalize(mat3(modelMatrix) * normal);
           vViewDir = normalize(cameraPosition - worldPos.xyz);
           gl_Position = projectionMatrix * viewMatrix * worldPos;
@@ -945,37 +948,72 @@ export default function Globe({
       fragmentShader: `
         uniform vec3 sunDirection;
         uniform float uRenderMode;
+        uniform float uTime;
         varying vec2 vUv;
         varying vec3 vWorldNormal;
         varying vec3 vViewDir;
+        varying vec3 vWorldPos;
+
+        // Noise function for surface detail
+        float noise(vec2 st) {
+          return fract(sin(dot(st.xy, vec2(12.9898,78.233))) * 43758.5453123);
+        }
 
         void main() {
-          vec2 gridLines = abs(fract(vUv * vec2(24.0, 12.0) - 0.5) - 0.5) / fwidth(vUv * vec2(24.0, 12.0));
-          float line = min(gridLines.x, gridLines.y);
-          float grid = 1.0 - min(line, 1.0);
+          // Enhanced grid with multiple layers
+          vec2 gridLines1 = abs(fract(vUv * vec2(36.0, 18.0) - 0.5) - 0.5) / fwidth(vUv * vec2(36.0, 18.0));
+          vec2 gridLines2 = abs(fract(vUv * vec2(12.0, 6.0) - 0.5) - 0.5) / fwidth(vUv * vec2(12.0, 6.0));
+          float line1 = min(gridLines1.x, gridLines1.y);
+          float line2 = min(gridLines2.x, gridLines2.y);
+          float grid1 = 1.0 - min(line1, 1.0);
+          float grid2 = 1.0 - min(line2, 1.0);
+          
+          // Animated scanlines
+          float scanline = sin(vUv.y * 150.0 + uTime * 2.0) * 0.5 + 0.5;
+          scanline = pow(scanline, 10.0) * 0.3;
 
-          vec3 baseColor = vec3(0.015, 0.03, 0.07);
-          vec3 gridColor = vec3(0.0, 0.85, 1.0) * grid * 0.45;
-
+          // Deep space base color with gradient
+          vec3 baseColor = mix(
+            vec3(0.01, 0.02, 0.08),
+            vec3(0.02, 0.05, 0.15),
+            vUv.y
+          );
+          
+          // Multi-color grid system
+          vec3 gridColor1 = vec3(0.2, 0.9, 1.0) * grid1 * 0.6;
+          vec3 gridColor2 = vec3(0.4, 0.5, 1.0) * grid2 * 0.8;
+          
+          // Enhanced fresnel rim light
           float dotNV = dot(vWorldNormal, vViewDir);
-          float fresnel = pow(1.0 - max(0.0, dotNV), 3.0);
-          vec3 rimGlow = vec3(0.0, 0.65, 1.0) * fresnel * 0.4;
+          float fresnel = pow(1.0 - max(0.0, dotNV), 2.5);
+          float fresnelIntense = pow(1.0 - max(0.0, dotNV), 5.0);
+          vec3 rimGlow = vec3(0.3, 0.9, 1.0) * fresnel * 0.8;
+          vec3 rimIntense = vec3(0.5, 1.0, 1.0) * fresnelIntense * 1.2;
 
+          // Surface noise detail
+          float detail = noise(vUv * 100.0) * 0.1;
+          
+          // Lighting
           float sunDot = dot(vWorldNormal, sunDirection);
-          float dayFactor = smoothstep(-0.2, 0.3, sunDot);
+          float dayFactor = smoothstep(-0.3, 0.4, sunDot);
+          
+          // Specular highlight
+          vec3 reflection = reflect(-sunDirection, vWorldNormal);
+          float spec = pow(max(dot(reflection, vViewDir), 0.0), 32.0) * 0.5;
 
           vec3 finalCol;
           if (uRenderMode > 1.5) {
-            // High-contrast Night mode
-            finalCol = (baseColor + gridColor * 0.7 + rimGlow * 1.5);
+            // High-contrast Night mode with enhanced effects
+            finalCol = baseColor * 1.2 + gridColor1 + gridColor2 * 0.5 + rimGlow * 2.0 + rimIntense + scanline;
           } else if (uRenderMode > 0.5) {
             // Solar Day/Night Real-time mode
-            vec3 dayCol = vec3(0.05, 0.25, 0.45) + gridColor * 0.2;
-            vec3 nightCol = vec3(0.005, 0.012, 0.03) + rimGlow;
-            finalCol = mix(nightCol, dayCol, dayFactor) + gridColor * 0.2;
+            vec3 dayCol = vec3(0.08, 0.3, 0.6) + gridColor1 * 0.3 + vec3(spec);
+            vec3 nightCol = vec3(0.005, 0.015, 0.04) + rimGlow * 1.5 + rimIntense;
+            finalCol = mix(nightCol, dayCol, dayFactor) + gridColor1 * 0.3 + gridColor2 * 0.2;
           } else {
-            // Cyber Grid default mode
-            finalCol = (baseColor + gridColor + rimGlow) * (dayFactor * 0.4 + 0.6);
+            // Enhanced Cyber Grid mode
+            finalCol = (baseColor + gridColor1 + gridColor2 * 0.6 + rimGlow + rimIntense * 0.5 + scanline) * (dayFactor * 0.5 + 0.7);
+            finalCol += detail;
           }
 
           gl_FragColor = vec4(finalCol, 1.0);
@@ -996,15 +1034,61 @@ export default function Globe({
     trajectoryGroupRef.current = trajectoryGroup
 
 
-    // Atmospheric Glow Shell
-    const atmoGeometry = new THREE.SphereGeometry(GLOBE_RADIUS * 1.03, 64, 64)
+    // Atmospheric Glow Shell - Enhanced with multiple layers
+    const atmoGeometry = new THREE.SphereGeometry(GLOBE_RADIUS * 1.05, 64, 64)
     const atmoMaterial = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       side: THREE.BackSide,
       blending: THREE.AdditiveBlending,
       uniforms: {
-        uAtmoColor: { value: new THREE.Color(0.0, 0.75, 1.0) },
+        uAtmoColor: { value: new THREE.Color(0.35, 0.95, 1.0) },
+        uTime: { value: 0.0 },
+      },
+      vertexShader: `
+        varying vec3 vNormal;
+        varying vec3 vPosition;
+        void main() {
+          vNormal = normalize(normalMatrix * normal);
+          vPosition = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uAtmoColor;
+        uniform float uTime;
+        varying vec3 vNormal;
+        varying vec3 vPosition;
+        
+        void main() {
+          float intensity = pow(0.65 - dot(vNormal, vec3(0, 0, 1.0)), 2.2);
+          
+          // Animated atmospheric shimmer
+          float shimmer = sin(vPosition.y * 10.0 + uTime) * 0.5 + 0.5;
+          shimmer = shimmer * 0.3 + 0.7;
+          
+          // Multiple atmosphere layers
+          float layer1 = pow(0.7 - dot(vNormal, vec3(0, 0, 1.0)), 3.5) * 0.4;
+          float layer2 = pow(0.5 - dot(vNormal, vec3(0, 0, 1.0)), 1.8) * 0.6;
+          
+          float finalIntensity = (intensity + layer1 + layer2) * shimmer;
+          
+          gl_FragColor = vec4(uAtmoColor, 1.0) * finalIntensity * 0.8;
+        }
+      `,
+    })
+    globeGroup.add(new THREE.Mesh(atmoGeometry, atmoMaterial))
+    atmoMatRef.current = atmoMaterial
+
+    // Additional outer atmosphere glow
+    const atmoGeometry2 = new THREE.SphereGeometry(GLOBE_RADIUS * 1.12, 64, 64)
+    const atmoMaterial2 = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.BackSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uAtmoColor: { value: new THREE.Color(0.2, 0.7, 1.0) },
       },
       vertexShader: `
         varying vec3 vNormal;
@@ -1017,25 +1101,25 @@ export default function Globe({
         uniform vec3 uAtmoColor;
         varying vec3 vNormal;
         void main() {
-          float intensity = pow(0.62 - dot(vNormal, vec3(0, 0, 1.0)), 2.8);
-          gl_FragColor = vec4(uAtmoColor, 1.0) * intensity * 0.55;
+          float intensity = pow(0.5 - dot(vNormal, vec3(0, 0, 1.0)), 4.0);
+          gl_FragColor = vec4(uAtmoColor, 1.0) * intensity * 0.3;
         }
       `,
     })
-    globeGroup.add(new THREE.Mesh(atmoGeometry, atmoMaterial))
-    atmoMatRef.current = atmoMaterial
+    globeGroup.add(new THREE.Mesh(atmoGeometry2, atmoMaterial2))
 
-    // GeoJSON Continental Outlines
+    // GeoJSON Continental Outlines - Enhanced styling
     fetch('/continents.geojson')
       .then((res) => res.json())
       .then((geojson) => {
         const geojsonGeometry = parseGeoJSONToLines(geojson, GLOBE_RADIUS * 1.002)
         const geojsonMaterial = new THREE.LineBasicMaterial({
-          color: 0x00f3ff,
+          color: 0x58ffdb,
           transparent: true,
-          opacity: 0.28,
+          opacity: 0.5,
           blending: THREE.AdditiveBlending,
           toneMapped: false,
+          linewidth: 2,
         })
         const lineSegments = new THREE.LineSegments(geojsonGeometry, geojsonMaterial)
         globeGroup.add(lineSegments)
@@ -1276,14 +1360,14 @@ export default function Globe({
     globeGroup.add(selectionRing)
     selectionRingRef.current = selectionRing
 
-    // Bloom / post-processing
+    // Bloom / post-processing - Enhanced for more visual impact
     const composer = new EffectComposer(renderer)
     composer.addPass(new RenderPass(scene, camera))
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      0.42,
-      0.55,
-      0.80
+      0.8,  // strength - increased from 0.42
+      0.6,  // radius - increased from 0.55
+      0.65  // threshold - decreased from 0.80 for more glow
     )
     composer.addPass(bloomPass)
     composer.addPass(new OutputPass())
@@ -1449,10 +1533,13 @@ export default function Globe({
       const rotSpeed = cinematicModeRef.current ? 0.0024 : 0.0006
       globeGroup.rotation.y += rotSpeed
 
+      const nowSec = performance.now() / 1000
+      
       // Render mode shader uniform update
       if (earthMatRef.current) {
         const modeVal = renderModeRef.current === 'night' ? 2.0 : renderModeRef.current === 'solar' ? 1.0 : 0.0
         earthMatRef.current.uniforms.uRenderMode.value = modeVal
+        earthMatRef.current.uniforms.uTime.value = nowSec
         if (renderModeRef.current === 'solar') {
           earthMatRef.current.uniforms.sunDirection.value.copy(getSolarDirection())
         } else {
@@ -1460,7 +1547,10 @@ export default function Globe({
         }
       }
 
-      const nowSec = performance.now() / 1000
+      // Update atmosphere animation
+      if (atmoMatRef.current && atmoMatRef.current.uniforms.uTime) {
+        atmoMatRef.current.uniforms.uTime.value = nowSec
+      }
       trailMaterial.uniforms.uTime.value = nowSec
       eqMaterial.uniforms.uTime.value    = nowSec
       waveMaterial.uniforms.uTime.value  = nowSec
