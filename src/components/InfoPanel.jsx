@@ -275,22 +275,25 @@ export default function InfoPanel({ target, onClearTarget, onFlyToTarget }) {
                 {(target.latitude ?? 0) >= 0 ? 'NORTHERN' : 'SOUTHERN'} / {(target.longitude ?? 0) >= 0 ? 'EASTERN' : 'WESTERN'}
               </span>
             </div>
-            {target.bbox && (
-              <>
-                <div className="info-row">
-                  <span className="telemetry-label">LATITUDE SPAN</span>
-                  <span className="telemetry-value">
-                    {target.bbox.minLat.toFixed(1)}° → {target.bbox.maxLat.toFixed(1)}°
-                  </span>
-                </div>
-                <div className="info-row">
-                  <span className="telemetry-label">LONGITUDE SPAN</span>
-                  <span className="telemetry-value">
-                    {Math.max(-180, target.bbox.minLon).toFixed(1)}° → {Math.min(180, target.bbox.maxLon).toFixed(1)}°
-                  </span>
-                </div>
-              </>
-            )}
+            {(target.mainlandBbox || target.bbox) && (() => {
+              const box = target.mainlandBbox || target.bbox
+              return (
+                <>
+                  <div className="info-row">
+                    <span className="telemetry-label">LATITUDE SPAN</span>
+                    <span className="telemetry-value">
+                      {box.minLat.toFixed(1)}° → {box.maxLat.toFixed(1)}°
+                    </span>
+                  </div>
+                  <div className="info-row">
+                    <span className="telemetry-label">LONGITUDE SPAN</span>
+                    <span className="telemetry-value">
+                      {Math.max(-180, box.minLon).toFixed(1)}° → {Math.min(180, box.maxLon).toFixed(1)}°
+                    </span>
+                  </div>
+                </>
+              )
+            })()}
             <div className="info-row">
               <span className="telemetry-label">CENTROID</span>
               <span className="telemetry-value">{formatLatLon(target.latitude, target.longitude)}</span>

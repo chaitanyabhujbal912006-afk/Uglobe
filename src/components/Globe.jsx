@@ -674,9 +674,10 @@ export default function Globe({
     const distMult = isPortrait ? Math.max(1.35, (window.innerHeight / window.innerWidth) * 0.72) : 1
     let desiredDist = Math.max(3.6 * distMult, targetWorld.length() * 1.85 * distMult)
     if (target.type === 'country') {
+      const box = target.mainlandBbox || target.bbox
       const span = Math.max(
-        Math.abs((target.bbox?.maxLat ?? 10) - (target.bbox?.minLat ?? 0)),
-        Math.abs((target.bbox?.maxLon ?? 10) - (target.bbox?.minLon ?? 0))
+        Math.abs((box?.maxLat ?? 10) - (box?.minLat ?? 0)),
+        Math.abs((box?.maxLon ?? 10) - (box?.minLon ?? 0))
       )
       const zoomDist = span > 45 ? 4.8 : span > 20 ? 4.1 : span > 8 ? 3.5 : 3.0
       desiredDist = zoomDist * distMult
@@ -1586,6 +1587,7 @@ export default function Globe({
                 clickLat: lat,
                 clickLon: lon,
                 bbox: country.bbox,
+                mainlandBbox: country.mainlandBbox,
                 totalArea: country.totalArea,
               })
             }

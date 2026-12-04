@@ -263,6 +263,7 @@ export default function App() {
       latitude: country.centroid.lat,
       longitude: country.centroid.lon,
       bbox: country.bbox,
+      mainlandBbox: country.mainlandBbox,
       totalArea: country.totalArea,
     }
     handleSelectTarget(countryTarget)

@@ -244,6 +244,20 @@ export function getCountryDataset() {
       centroid = { lat: -82.0, lon: 45.0 }
     }
 
+    const mainlandBbox = largestPoly
+      ? {
+          minLon: Math.max(-180, largestPoly.bbox.minLon),
+          maxLon: Math.min(180, largestPoly.bbox.maxLon),
+          minLat: largestPoly.bbox.minLat,
+          maxLat: largestPoly.bbox.maxLat,
+        }
+      : {
+          minLon: Math.max(-180, globalMinLon),
+          maxLon: Math.min(180, globalMaxLon),
+          minLat: globalMinLat,
+          maxLat: globalMaxLat,
+        }
+
     return {
       id: f.id,
       name,
@@ -256,6 +270,7 @@ export function getCountryDataset() {
         minLat: globalMinLat,
         maxLat: globalMaxLat,
       },
+      mainlandBbox,
       centroid,
       tone: hashCountryTone(name, f.id),
     }
@@ -275,13 +290,15 @@ export function getCountryDataset() {
 
 /**
  * Finds the country containing the given (lat, lon) coordinates, or null if over ocean.
+ * Iterates smallest-to-largest so micro-enclaves (e.g., Vatican, San Marino, Lesotho)
+ * resolve before surrounding nations.
  */
 export function findCountryAt(lat, lon) {
   if (lat == null || lon == null) return null
   const { countries } = getCountryDataset()
   const testLons = [lon, lon - 360, lon + 360]
 
-  for (let c = 0; c < countries.length; c++) {
+  for (let c = countries.length - 1; c >= 0; c--) {
     const country = countries[c]
     for (let p = 0; p < country.polygons.length; p++) {
       const poly = country.polygons[p]
@@ -463,7 +480,8 @@ export function buildCountryHighlightGeometry(country, radius) {
       for (let i = 0; i < ring.length - 1; i++) {
         const [lon1, lat1] = ring[i]
         const [lon2, lat2] = ring[i + 1]
-        if (lat1 < -89.9 && lat2 < -89.9) continue
+        if (lat1 <= -89.9 || lat2 <= -89.9) continue
+        if (Math.abs(lon1) === 180 && Math.abs(lon2) === 180 && Math.abs(lat1 - lat2) > 1) continue
         const p1 = latLongToVector3(lat1, lon1, radius)
         const p2 = latLongToVector3(lat2, lon2, radius)
         positions.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z)

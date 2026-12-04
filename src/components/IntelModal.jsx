@@ -113,8 +113,12 @@ export default function IntelModal({ isOpen, onClose }) {
                 <span className="mouse-val">Optical Zoom (3.0x - 15.0x)</span>
               </div>
               <div className="mouse-item">
-                <span className="mouse-lbl">CLICK TARGET</span>
-                <span className="mouse-val">Raycast Target Lock & Telemetry Card</span>
+                <span className="mouse-lbl">CLICK TARGET / COUNTRY</span>
+                <span className="mouse-val">Lock Aircraft, Satellite, Quake, or Country Intel</span>
+              </div>
+              <div className="mouse-item">
+                <span className="mouse-lbl">HOVER GLOBE</span>
+                <span className="mouse-val">Live Territory &amp; Lat/Lon Cursor Readout</span>
               </div>
             </div>
           </section>
