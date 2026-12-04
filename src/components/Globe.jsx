@@ -99,8 +99,8 @@ function altitudeToColor(altMeters) {
   }
 
   _altColor.setHSL(hueDeg / 360, 1.0, 0.55)
-  // Push luminance above bloom threshold for genuine HDR glow
-  _altColor.multiplyScalar(2.5)
+  // Balanced HDR luminance so dense hubs (US/Europe) glow without washing out map outlines
+  _altColor.multiplyScalar(1.35)
   return _altColor
 }
 
@@ -1285,7 +1285,7 @@ export default function Globe({
           float pulse = 0.78 + 0.22 * sin(uTime * 2.8 - vAlpha * 6.28);
           float a = vAlpha * pulse;
           if (a < 0.005) discard;
-          gl_FragColor = vec4(vColor * a * 0.85, a);
+          gl_FragColor = vec4(vColor * a * 0.42, a * 0.75);
         }
       `,
     })
@@ -1413,14 +1413,14 @@ export default function Globe({
     globeGroup.add(selectionRing)
     selectionRingRef.current = selectionRing
 
-    // Bloom / post-processing - Balanced for better performance and visuals
+    // Bloom / post-processing - Crisp glow without blowing out dense flight corridors
     const composer = new EffectComposer(renderer)
     composer.addPass(new RenderPass(scene, camera))
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      0.6,   // strength
-      0.5,   // radius
-      0.75   // threshold
+      0.38,  // strength
+      0.42,  // radius
+      0.85   // threshold
     )
     composer.addPass(bloomPass)
     composer.addPass(new OutputPass())

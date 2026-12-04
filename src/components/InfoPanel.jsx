@@ -3,10 +3,10 @@ import { playClickSound, playTargetLockSound } from '../utils/soundEngine.js'
 import { formatLatLon } from '../utils/geography.js'
 
 export default function InfoPanel({ target, onClearTarget, onFlyToTarget }) {
-  if (!target) return null
-
   const [unitMode, setUnitMode] = useState('aviation') // 'aviation' | 'metric'
   const [copied, setCopied] = useState(false)
+
+  if (!target) return null
 
   // Target type detection
   const targetType = target.type || (target.noradId ? 'satellite' : target.magnitude ? 'earthquake' : 'flight')

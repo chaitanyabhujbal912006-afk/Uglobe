@@ -73,13 +73,18 @@ export default function App() {
     return () => clearInterval(timer)
   }, [])
 
-  // Initial loading screen - show until all data sources have loaded
+  // Initial loading screen - clear once flight feed responds or after 3.5s max
   useEffect(() => {
     if (flightStatus !== 'loading') {
-      const timer = setTimeout(() => setIsInitialLoading(false), 800)
+      const timer = setTimeout(() => setIsInitialLoading(false), 600)
       return () => clearTimeout(timer)
     }
   }, [flightStatus])
+
+  useEffect(() => {
+    const maxTimer = setTimeout(() => setIsInitialLoading(false), 3500)
+    return () => clearTimeout(maxTimer)
+  }, [])
 
   // WebGL Real-time FPS Monitor
   useEffect(() => {
@@ -407,7 +412,8 @@ export default function App() {
           <div className="hud-header-row">
             <div>
               <div className="hud-title">
-                <span>🌍 UGLOBE</span>
+                <span className="hud-title-icon">🌍</span>
+                <span>UGLOBE</span>
                 <span className="hud-utc-badge">{utcTime}</span>
               </div>
               <div className="hud-subtitle">Planetary Telemetry & Aerospace Intelligence</div>
