@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 
-// Routed through a public CORS proxy so browser fetch is same-origin.
-// allorigins wraps the response in { contents: "<json string>" }.
+// Primary: same-origin serverless/Vite proxy (fast, zero CORS issues on Vercel & local dev)
+// Secondary: public CORS proxy fallback for static-only hosting
+const OPENSKY_API_PATH = '/api/opensky'
 const OPENSKY_URL = 'https://opensky-network.org/api/states/all'
-const CORS_PROXY  = `https://api.allorigins.win/get?url=${encodeURIComponent(OPENSKY_URL)}`
+const CORS_PROXY = `https://api.allorigins.win/get?url=${encodeURIComponent(OPENSKY_URL)}`
 
 const REFRESH_INTERVAL_MS = 45_000 // respect OpenSky's anonymous rate limit
 
@@ -110,15 +111,28 @@ export function useFlights() {
       if (!hasLoadedOnce.current) setStatus('loading')
 
       try {
-        // --- Attempt 1: CORS proxy → OpenSky ---
-        const proxyRes = await fetch(CORS_PROXY, { signal: AbortSignal.timeout(12_000) })
+        let data = null
 
-        if (!proxyRes.ok) throw new Error(`proxy ${proxyRes.status}`)
+        // --- Attempt 1: Same-origin Vercel / Vite proxy → OpenSky ---
+        try {
+          const localRes = await fetch(OPENSKY_API_PATH, { signal: AbortSignal.timeout(10_000) })
+          const ct = localRes.headers.get('content-type') || ''
+          if (localRes.ok && ct.includes('application/json')) {
+            data = await localRes.json()
+          }
+        } catch {
+          // Fall through to CORS proxy attempt
+        }
 
-        const wrapper = await proxyRes.json()
-        // allorigins wraps the real response body as a JSON string in .contents
-        const data    = JSON.parse(wrapper.contents)
-        const states  = data.states || []
+        // --- Attempt 2: Public CORS proxy → OpenSky (for static-only hosts) ---
+        if (!data || !Array.isArray(data.states)) {
+          const proxyRes = await fetch(CORS_PROXY, { signal: AbortSignal.timeout(12_000) })
+          if (!proxyRes.ok) throw new Error(`proxy ${proxyRes.status}`)
+          const wrapper = await proxyRes.json()
+          data = JSON.parse(wrapper.contents)
+        }
+
+        const states = data?.states || []
 
         if (states.length === 0) throw new Error('empty response')
 

@@ -9,17 +9,23 @@ export default defineConfig({
         manualChunks: {
           three: ['three'],
           'world-atlas': ['world-atlas/countries-50m.json', 'topojson-client'],
+          satellite: ['satellite.js'],
         },
       },
     },
   },
   server: {
     proxy: {
-      // /api/opensky/states/all  →  https://opensky-network.org/api/states/all
       '/api/opensky': {
         target: 'https://opensky-network.org',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/opensky/, '/api'),
+        rewrite: () => '/api/states/all',
+        secure: true,
+      },
+      '/api/celestrak': {
+        target: 'https://celestrak.org',
+        changeOrigin: true,
+        rewrite: () => '/NORAD/elements/gp.php?GROUP=visual&FORMAT=json',
         secure: true,
       },
     },
