@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { playClickSound, playTargetLockSound } from '../utils/soundEngine.js'
+import { formatLatLon } from '../utils/geography.js'
 
 export default function InfoPanel({ target, onClearTarget, onFlyToTarget }) {
   if (!target) return null
@@ -74,6 +75,7 @@ export default function InfoPanel({ target, onClearTarget, onFlyToTarget }) {
           {targetType === 'flight' && '✈️ AIRCRAFT TELEMETRY'}
           {targetType === 'satellite' && '🛰️ SATELLITE TELEMETRY'}
           {targetType === 'earthquake' && '🌋 SEISMIC TELEMETRY'}
+          {targetType === 'country' && '🗺️ GEOGRAPHIC INTEL'}
         </div>
         <div className="telemetry-header-actions">
           {targetType === 'flight' && (
@@ -254,6 +256,45 @@ export default function InfoPanel({ target, onClearTarget, onFlyToTarget }) {
                 </a>
               </div>
             )}
+          </>
+        )}
+
+        {targetType === 'country' && (
+          <>
+            <div className="info-row">
+              <span className="telemetry-label">TERRITORY</span>
+              <span className="telemetry-value highlight">{target.name}</span>
+            </div>
+            <div className="info-row">
+              <span className="telemetry-label">ISO NUMERIC</span>
+              <span className="telemetry-value">{target.id || 'N/A'}</span>
+            </div>
+            <div className="info-row">
+              <span className="telemetry-label">HEMISPHERE</span>
+              <span className="telemetry-value">
+                {(target.latitude ?? 0) >= 0 ? 'NORTHERN' : 'SOUTHERN'} / {(target.longitude ?? 0) >= 0 ? 'EASTERN' : 'WESTERN'}
+              </span>
+            </div>
+            {target.bbox && (
+              <>
+                <div className="info-row">
+                  <span className="telemetry-label">LATITUDE SPAN</span>
+                  <span className="telemetry-value">
+                    {target.bbox.minLat.toFixed(1)}° → {target.bbox.maxLat.toFixed(1)}°
+                  </span>
+                </div>
+                <div className="info-row">
+                  <span className="telemetry-label">LONGITUDE SPAN</span>
+                  <span className="telemetry-value">
+                    {Math.max(-180, target.bbox.minLon).toFixed(1)}° → {Math.min(180, target.bbox.maxLon).toFixed(1)}°
+                  </span>
+                </div>
+              </>
+            )}
+            <div className="info-row">
+              <span className="telemetry-label">CENTROID</span>
+              <span className="telemetry-value">{formatLatLon(target.latitude, target.longitude)}</span>
+            </div>
           </>
         )}
 

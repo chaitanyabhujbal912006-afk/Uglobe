@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import Globe from './components/Globe.jsx'
 import InfoPanel from './components/InfoPanel.jsx'
 import TargetFeedDrawer from './components/TargetFeedDrawer.jsx'
@@ -8,6 +8,7 @@ import { useFlights } from './hooks/useFlights.js'
 import { useEarthquakes } from './hooks/useEarthquakes.js'
 import { useSatellites } from './hooks/useSatellites.js'
 import { calculateGreatCircleDistance } from './utils/coords.js'
+import { getCountryDataset, formatLatLon } from './utils/geography.js'
 import {
   setAudioEnabled,
   isAudioEnabled,
@@ -40,6 +41,10 @@ export default function App() {
   const [renderMode, setRenderMode] = useState('grid') // 'grid' | 'solar' | 'night'
   const [cinematicMode, setCinematicMode] = useState(false)
   const [atmosphereTheme, setAtmosphereTheme] = useState('cyan') // 'cyan' | 'amber' | 'matrix' | 'violet'
+  const [showCountryBorders, setShowCountryBorders] = useState(true)
+  const [showCountryLabels, setShowCountryLabels] = useState(true)
+  const [showGeoGrid, setShowGeoGrid] = useState(true)
+  const [hoverGeo, setHoverGeo] = useState(null)
   const [audioOn, setAudioOn] = useState(true)
   const [droneOn, setDroneOn] = useState(false)
   const [measureMode, setMeasureMode] = useState(false)
@@ -228,7 +233,9 @@ export default function App() {
   const handleSelectTarget = (target) => {
     setSelectedTarget(target)
     if (target) {
-      if (target.type === 'satellite' || target.line1) {
+      if (target.type === 'country') {
+        playClickSound()
+      } else if (target.type === 'satellite' || target.line1) {
         playSatelliteTelemetry()
       } else if (target.mag !== undefined || target.type === 'earthquake') {
         playSeismicRumble()
@@ -236,6 +243,30 @@ export default function App() {
         playTransponderBlip()
       }
     }
+  }
+
+  const matchingCountries = useMemo(() => {
+    const q = filterQuery.trim().toLowerCase()
+    if (q.length < 2) return []
+    const { countries } = getCountryDataset()
+    return countries
+      .filter((c) => c.name.toLowerCase().includes(q))
+      .slice(0, 5)
+  }, [filterQuery])
+
+  const handleSelectCountry = (country) => {
+    if (!country) return
+    const countryTarget = {
+      type: 'country',
+      id: country.id,
+      name: country.name,
+      latitude: country.centroid.lat,
+      longitude: country.centroid.lon,
+      bbox: country.bbox,
+      totalArea: country.totalArea,
+    }
+    handleSelectTarget(countryTarget)
+    flyToTargetRef.current?.(countryTarget)
   }
 
   const handleFlyToTarget = (target) => {
@@ -326,7 +357,11 @@ export default function App() {
         measurePoints={measurePoints}
         onAddMeasurePoint={handleAddMeasurePoint}
         onSelectTarget={handleSelectTarget}
+        onHoverGeoChange={setHoverGeo}
         atmosphereTheme={atmosphereTheme}
+        showCountryBorders={showCountryBorders}
+        showCountryLabels={showCountryLabels}
+        showGeoGrid={showGeoGrid}
         onResetReady={(fn) => { resetCameraRef.current = fn }}
         onFlyToTargetReady={(fn) => { flyToTargetRef.current = fn }}
         onFlyToLocationReady={(fn) => { flyToLocationRef.current = fn }}
@@ -508,15 +543,46 @@ export default function App() {
           ))}
         </div>
 
+        {/* Geographic Map Layer Toggles */}
+        <div className="map-layers-selector">
+          <span className="theme-title">GEO MAP:</span>
+          <button
+            className={`map-layer-btn ${showCountryBorders ? 'active' : ''}`}
+            onClick={() => { playFilterSound(); setShowCountryBorders(prev => !prev) }}
+            title="Toggle International Country Borders"
+          >
+            🗺️ BORDERS
+          </button>
+          <button
+            className={`map-layer-btn ${showCountryLabels ? 'active' : ''}`}
+            onClick={() => { playFilterSound(); setShowCountryLabels(prev => !prev) }}
+            title="Toggle Country Name Labels"
+          >
+            🏷️ LABELS
+          </button>
+          <button
+            className={`map-layer-btn ${showGeoGrid ? 'active' : ''}`}
+            onClick={() => { playFilterSound(); setShowGeoGrid(prev => !prev) }}
+            title="Toggle Equator, Tropics & Geographic Grid"
+          >
+            🧭 GRID
+          </button>
+        </div>
+
         {/* Search */}
         <div className="search-row">
           <input
             ref={searchInputRef}
             className="search-input"
             type="text"
-            placeholder="Search callsign, satellite or location… (Shortcut: /)"
+            placeholder="Search country, callsign, or satellite… (/)"
             value={filterQuery}
             onChange={(e) => setFilterQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && matchingCountries.length > 0) {
+                handleSelectCountry(matchingCountries[0])
+              }
+            }}
             spellCheck={false}
           />
           {filterQuery && (
@@ -527,6 +593,21 @@ export default function App() {
             >✕</button>
           )}
         </div>
+
+        {matchingCountries.length > 0 && (
+          <div className="country-search-chips">
+            {matchingCountries.map((country) => (
+              <button
+                key={country.id || country.name}
+                className="country-chip-btn"
+                onClick={() => handleSelectCountry(country)}
+                title={`Fly to ${country.name}`}
+              >
+                📍 {country.name}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Multi-Parameter Filters */}
         <div className="filter-group">
@@ -632,6 +713,17 @@ export default function App() {
           </div>
         </div>
       </div>
+
+      {/* Live Geographic Cursor Readout */}
+      {hoverGeo && (
+        <div className="geo-cursor-pill" aria-live="polite">
+          <span className="geo-cursor-country">
+            {hoverGeo.country ? `🌍 ${hoverGeo.country.name.toUpperCase()}` : '🌊 OPEN OCEAN'}
+          </span>
+          <span className="geo-cursor-sep">·</span>
+          <span className="geo-cursor-coords">{formatLatLon(hoverGeo.lat, hoverGeo.lon)}</span>
+        </div>
+      )}
 
       {/* Cybernetic Telemetry Ticker */}
       {!selectedTarget && (
