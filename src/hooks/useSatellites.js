@@ -1,21 +1,79 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import {
+  json2satrec,
+  propagate,
+  gstime,
+  eciToGeodetic,
+  degreesLat,
+  degreesLong,
+} from 'satellite.js'
 
+const CELESTRAK_API_PATH = '/api/celestrak'
 const CELESTRAK_URL = 'https://celestrak.org/NORAD/elements/gp.php?GROUP=visual&FORMAT=json'
+const CELESTRAK_CORS_PROXY = `https://api.allorigins.win/get?url=${encodeURIComponent(CELESTRAK_URL)}`
+
+const GP_REFRESH_MS = 300_000 // refetch orbital elements every 5 min
+const PROPAGATE_INTERVAL_MS = 2_000 // real-time SGP4 position step every 2s
+
+function propagateSatellites(records, date = new Date()) {
+  const gmst = gstime(date)
+  const list = []
+
+  for (let i = 0; i < records.length; i++) {
+    const rec = records[i]
+    try {
+      const pv = propagate(rec.satrec, date)
+      if (!pv || !pv.position || !pv.velocity) continue
+
+      const geodetic = eciToGeodetic(pv.position, gmst)
+      const lat = degreesLat(geodetic.latitude)
+      const lon = degreesLong(geodetic.longitude)
+      const altKm = geodetic.height
+
+      if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lon) ||
+        !Number.isFinite(altKm) ||
+        altKm < 80
+      ) {
+        continue
+      }
+
+      const speedKmS = Math.hypot(pv.velocity.x, pv.velocity.y, pv.velocity.z)
+
+      list.push({
+        id: rec.id,
+        name: rec.name,
+        noradId: rec.noradId,
+        latitude: lat,
+        longitude: lon,
+        altitudeKm: Math.round(altKm),
+        velocityKmS: Number(speedKmS.toFixed(2)),
+        orbitPeriodMin: rec.orbitPeriodMin,
+        inclinationDeg: rec.inclinationDeg,
+      })
+    } catch {
+      // Skip decayed or malformed orbital element records
+    }
+  }
+
+  return list
+}
 
 function generateMockSatellites() {
   const famousNames = [
     'ISS (ZARYA)', 'HUBBLE SPACE TELESCOPE', 'TIANGONG', 'STARLINK-30142',
     'STARLINK-30188', 'STARLINK-30211', 'NOAA 19', 'GOES 16', 'TERRA',
     'AQUA', 'ENVISAT', 'LANDSAT 8', 'SENTINEL-2A', 'RADARSAT-2',
-    'COSMOS 2543', 'GPS BIIR-2', 'GALILEO 22', 'BEIDOU 3M', 'IRIDIUM 142'
+    'COSMOS 2543', 'GPS BIIR-2', 'GALILEO 22', 'BEIDOU 3M', 'IRIDIUM 142',
   ]
 
   return Array.from({ length: 120 }, (_, i) => {
     const name = i < famousNames.length ? famousNames[i] : `SAT-${1000 + i}`
     const lat = (Math.random() - 0.5) * 160
     const lon = (Math.random() - 0.5) * 360
-    const alt = 400 + Math.random() * 800 // altitude in km (ISS ~ 420km, Hubble ~ 540km)
-    const velocity = 7.5 + Math.random() * 0.3 // km/s orbital speed
+    const alt = 400 + Math.random() * 800
+    const velocity = 7.5 + Math.random() * 0.3
 
     return {
       id: `sat_${i}`,
@@ -35,53 +93,94 @@ export function useSatellites() {
   const [satellites, setSatellites] = useState([])
   const [status, setStatus] = useState('loading')
   const [isMockData, setIsMockData] = useState(false)
+  const satRecordsRef = useRef([])
+  const hasLoadedOnce = useRef(false)
 
   useEffect(() => {
     let isMounted = true
 
     async function fetchSatellites() {
       try {
-        const res = await fetch(CELESTRAK_URL)
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const data = await res.json()
+        let data = null
 
-        const list = (data || []).slice(0, 150).map((s, idx) => {
-          // Rough orbital position mapping
-          const lat = (Math.sin(idx * 0.4) * 65)
-          const lon = ((idx * 17) % 360) - 180
-          return {
-            id: `sat_${s.NORAD_CAT_ID || idx}`,
-            name: s.OBJECT_NAME || `SAT-${s.NORAD_CAT_ID}`,
-            noradId: s.NORAD_CAT_ID,
-            latitude: lat,
-            longitude: lon,
-            altitudeKm: Math.round(400 + (s.MEAN_MOTION ? 86400 / s.MEAN_MOTION / 60 : 90) * 4),
-            velocityKmS: 7.6,
-            orbitPeriodMin: Math.round(s.MEAN_MOTION ? 1440 / s.MEAN_MOTION : 92),
-            inclinationDeg: Number((s.INCLINATION || 51.6).toFixed(1)),
+        // Attempt 1: Same-origin Vercel / Vite proxy → CelesTrak
+        try {
+          const localRes = await fetch(CELESTRAK_API_PATH, { signal: AbortSignal.timeout(10_000) })
+          const ct = localRes.headers.get('content-type') || ''
+          if (localRes.ok && ct.includes('application/json')) {
+            data = await localRes.json()
           }
-        })
+        } catch {
+          // Fall through to CORS proxy attempt
+        }
+
+        // Attempt 2: Public CORS proxy → CelesTrak (for static-only hosts)
+        if (!Array.isArray(data)) {
+          const proxyRes = await fetch(CELESTRAK_CORS_PROXY, { signal: AbortSignal.timeout(12_000) })
+          if (!proxyRes.ok) throw new Error(`HTTP ${proxyRes.status}`)
+          const wrapper = await proxyRes.json()
+          data = JSON.parse(wrapper.contents)
+        }
+
+        if (!Array.isArray(data) || data.length === 0) {
+          throw new Error('empty CelesTrak dataset')
+        }
+
+        const records = []
+        const capped = data.slice(0, 200)
+        for (let i = 0; i < capped.length; i++) {
+          const omm = capped[i]
+          try {
+            const satrec = json2satrec(omm)
+            if (!satrec || satrec.error) continue
+            records.push({
+              id: `sat_${omm.NORAD_CAT_ID || i}`,
+              name: omm.OBJECT_NAME || `SAT-${omm.NORAD_CAT_ID}`,
+              noradId: omm.NORAD_CAT_ID,
+              satrec,
+              orbitPeriodMin: Math.round(omm.MEAN_MOTION ? 1440 / omm.MEAN_MOTION : 92),
+              inclinationDeg: Number((omm.INCLINATION ?? 51.6).toFixed(1)),
+            })
+          } catch {
+            // Skip invalid OMM entries
+          }
+        }
+
+        const propagated = propagateSatellites(records, new Date())
+        if (propagated.length === 0) throw new Error('SGP4 propagation yielded 0 satellites')
 
         if (isMounted) {
-          setSatellites(list.length ? list : generateMockSatellites())
+          satRecordsRef.current = records
+          hasLoadedOnce.current = true
+          setSatellites(propagated)
           setStatus('live')
-          setIsMockData(list.length === 0)
+          setIsMockData(false)
         }
       } catch (err) {
-        console.warn('CelesTrak satellite fetch failed, using fallback mock data:', err)
+        console.warn('[useSatellites] CelesTrak fetch failed, using fallback mock data:', err.message)
         if (isMounted) {
-          setSatellites(generateMockSatellites())
+          if (!hasLoadedOnce.current) {
+            satRecordsRef.current = []
+            setSatellites(generateMockSatellites())
+            setIsMockData(true)
+          }
           setStatus('error')
-          setIsMockData(true)
         }
       }
     }
 
     fetchSatellites()
-    const interval = setInterval(fetchSatellites, 120000)
+    const fetchInterval = setInterval(fetchSatellites, GP_REFRESH_MS)
+    const propagateInterval = setInterval(() => {
+      if (!isMounted || satRecordsRef.current.length === 0) return
+      const next = propagateSatellites(satRecordsRef.current, new Date())
+      if (next.length > 0) setSatellites(next)
+    }, PROPAGATE_INTERVAL_MS)
+
     return () => {
       isMounted = false
-      clearInterval(interval)
+      clearInterval(fetchInterval)
+      clearInterval(propagateInterval)
     }
   }, [])
 

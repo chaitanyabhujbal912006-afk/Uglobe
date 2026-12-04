@@ -245,6 +245,22 @@ export default function App() {
     }
   }
 
+  // Keep selected satellite or flight synced with live telemetry updates
+  useEffect(() => {
+    if (!selectedTarget || selectedTarget.type === 'country' || selectedTarget.type === 'earthquake') return
+    if (selectedTarget.type === 'satellite' || selectedTarget.noradId) {
+      const updated = satellites.find((s) => s.id === selectedTarget.id || s.noradId === selectedTarget.noradId)
+      if (updated && (updated.latitude !== selectedTarget.latitude || updated.longitude !== selectedTarget.longitude)) {
+        setSelectedTarget((prev) => (prev ? { ...prev, ...updated, type: 'satellite' } : prev))
+      }
+    } else if (selectedTarget.type === 'flight') {
+      const updated = flights.find((f) => f.id === selectedTarget.id)
+      if (updated && (updated.latitude !== selectedTarget.latitude || updated.longitude !== selectedTarget.longitude)) {
+        setSelectedTarget((prev) => (prev ? { ...prev, ...updated, type: 'flight' } : prev))
+      }
+    }
+  }, [satellites, flights, selectedTarget])
+
   const matchingCountries = useMemo(() => {
     const q = filterQuery.trim().toLowerCase()
     if (q.length < 2) return []
