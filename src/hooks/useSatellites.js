@@ -7,13 +7,44 @@ import {
   degreesLat,
   degreesLong,
 } from 'satellite.js'
+import { latLongToVector3 } from '../utils/coords.js'
 
 const CELESTRAK_API_PATH = '/api/celestrak'
 const CELESTRAK_URL = 'https://celestrak.org/NORAD/elements/gp.php?GROUP=visual&FORMAT=json'
 const CELESTRAK_CORS_PROXY = `https://api.allorigins.win/get?url=${encodeURIComponent(CELESTRAK_URL)}`
 
 const GP_REFRESH_MS = 300_000 // refetch orbital elements every 5 min
+const GP_RETRY_MS = 15_000 // quick retry when in fallback mode
 const PROPAGATE_INTERVAL_MS = 2_000 // real-time SGP4 position step every 2s
+
+/**
+ * Computes a full 1-orbit 3D trajectory around the globe from a real SGP4 satrec.
+ */
+export function computeSatelliteOrbitPoints(satrec, orbitPeriodMin = 92, globeRadius = 2, steps = 96) {
+  if (!satrec) return null
+  const pts = []
+  const nowMs = Date.now()
+  const periodMs = Math.max(60, orbitPeriodMin) * 60_000
+
+  for (let i = 0; i <= steps; i++) {
+    const t = new Date(nowMs + (i / steps) * periodMs)
+    try {
+      const pv = propagate(satrec, t)
+      if (!pv || !pv.position) continue
+      const gmst = gstime(t)
+      const gd = eciToGeodetic(pv.position, gmst)
+      const lat = degreesLat(gd.latitude)
+      const lon = degreesLong(gd.longitude)
+      const altKm = gd.height
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(altKm)) continue
+      const rOrbit = globeRadius * (1.16 + altKm / 3500)
+      pts.push(latLongToVector3(lat, lon, rOrbit))
+    } catch {
+      // skip invalid step
+    }
+  }
+  return pts.length >= 8 ? pts : null
+}
 
 function propagateSatellites(records, date = new Date()) {
   const gmst = gstime(date)
@@ -45,6 +76,9 @@ function propagateSatellites(records, date = new Date()) {
         id: rec.id,
         name: rec.name,
         noradId: rec.noradId,
+        objectId: rec.objectId,
+        eccentricity: rec.eccentricity,
+        satrec: rec.satrec,
         latitude: lat,
         longitude: lon,
         altitudeKm: Math.round(altKm),
@@ -94,29 +128,34 @@ export function useSatellites() {
   const [status, setStatus] = useState('loading')
   const [isMockData, setIsMockData] = useState(false)
   const satRecordsRef = useRef([])
-  const hasLoadedOnce = useRef(false)
+  const hasLiveRef = useRef(false)
 
   useEffect(() => {
     let isMounted = true
+    let fetchTimeoutId
 
     async function fetchSatellites() {
+      let succeeded = false
       try {
         let data = null
+        let hasLocalProxy = true
 
         // Attempt 1: Same-origin Vercel / Vite proxy → CelesTrak
         try {
           const localRes = await fetch(CELESTRAK_API_PATH, { signal: AbortSignal.timeout(10_000) })
           const ct = localRes.headers.get('content-type') || ''
-          if (localRes.ok && ct.includes('application/json')) {
+          if (localRes.status === 404 || !ct.includes('application/json')) {
+            hasLocalProxy = false
+          } else if (localRes.ok) {
             data = await localRes.json()
           }
         } catch {
-          // Fall through to CORS proxy attempt
+          // Network or timeout on local proxy
         }
 
-        // Attempt 2: Public CORS proxy → CelesTrak (for static-only hosts)
-        if (!Array.isArray(data)) {
-          const proxyRes = await fetch(CELESTRAK_CORS_PROXY, { signal: AbortSignal.timeout(12_000) })
+        // Attempt 2: Public CORS proxy → CelesTrak (only for static-only hosts without /api/celestrak)
+        if (!Array.isArray(data) && !hasLocalProxy) {
+          const proxyRes = await fetch(CELESTRAK_CORS_PROXY, { signal: AbortSignal.timeout(10_000) })
           if (!proxyRes.ok) throw new Error(`HTTP ${proxyRes.status}`)
           const wrapper = await proxyRes.json()
           data = JSON.parse(wrapper.contents)
@@ -137,6 +176,8 @@ export function useSatellites() {
               id: `sat_${omm.NORAD_CAT_ID || i}`,
               name: omm.OBJECT_NAME || `SAT-${omm.NORAD_CAT_ID}`,
               noradId: omm.NORAD_CAT_ID,
+              objectId: omm.OBJECT_ID || null,
+              eccentricity: omm.ECCENTRICITY != null ? Number(omm.ECCENTRICITY).toFixed(5) : null,
               satrec,
               orbitPeriodMin: Math.round(omm.MEAN_MOTION ? 1440 / omm.MEAN_MOTION : 92),
               inclinationDeg: Number((omm.INCLINATION ?? 51.6).toFixed(1)),
@@ -151,7 +192,8 @@ export function useSatellites() {
 
         if (isMounted) {
           satRecordsRef.current = records
-          hasLoadedOnce.current = true
+          hasLiveRef.current = true
+          succeeded = true
           setSatellites(propagated)
           setStatus('live')
           setIsMockData(false)
@@ -159,18 +201,21 @@ export function useSatellites() {
       } catch (err) {
         console.warn('[useSatellites] CelesTrak fetch failed, using fallback mock data:', err.message)
         if (isMounted) {
-          if (!hasLoadedOnce.current) {
+          if (!hasLiveRef.current) {
             satRecordsRef.current = []
             setSatellites(generateMockSatellites())
             setIsMockData(true)
           }
           setStatus('error')
         }
+      } finally {
+        if (isMounted) {
+          fetchTimeoutId = setTimeout(fetchSatellites, succeeded ? GP_REFRESH_MS : GP_RETRY_MS)
+        }
       }
     }
 
     fetchSatellites()
-    const fetchInterval = setInterval(fetchSatellites, GP_REFRESH_MS)
     const propagateInterval = setInterval(() => {
       if (!isMounted || satRecordsRef.current.length === 0) return
       const next = propagateSatellites(satRecordsRef.current, new Date())
@@ -179,7 +224,7 @@ export function useSatellites() {
 
     return () => {
       isMounted = false
-      clearInterval(fetchInterval)
+      clearTimeout(fetchTimeoutId)
       clearInterval(propagateInterval)
     }
   }, [])

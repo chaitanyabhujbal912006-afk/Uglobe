@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { latLongToVector3 } from '../utils/coords.js'
 import { playTargetLockSound } from '../utils/soundEngine.js'
+import { computeSatelliteOrbitPoints } from '../hooks/useSatellites.js'
 import {
   vector3ToLatLong,
   getCountryDataset,
@@ -325,6 +326,7 @@ export default function Globe({
   const showLabelsRef      = useRef(showCountryLabels)
   const showGeoGridRef     = useRef(showGeoGrid)
   const selectedTargetRef  = useRef(selectedTarget)
+  const lastTrajKeyRef     = useRef(null)
   const hoveredCountryRef  = useRef(null)
   const onHoverGeoRef      = useRef(onHoverGeoChange)
 
@@ -400,9 +402,14 @@ export default function Globe({
     selectedTargetRef.current = selectedTarget
     if (selectedTarget && selectedTarget.type !== 'country') {
       positionSelectionRingForTarget(selectedTarget)
-      updateSelectedTargetTrajectory(selectedTarget)
+      const trajKey = `${selectedTarget.type || 't'}:${selectedTarget.id || selectedTarget.noradId || ''}`
+      if (selectedTarget.type !== 'satellite' || lastTrajKeyRef.current !== trajKey) {
+        lastTrajKeyRef.current = trajKey
+        updateSelectedTargetTrajectory(selectedTarget)
+      }
     } else {
       if (selectionRingRef.current) selectionRingRef.current.visible = false
+      lastTrajKeyRef.current = null
       updateSelectedTargetTrajectory(null)
     }
 
@@ -811,34 +818,39 @@ export default function Globe({
     const lon = target.longitude
 
     if (target.type === 'satellite' || target.noradId) {
-      // 360° Closed Keplerian Orbital Ring Track
-      const rOrb = GLOBE_RADIUS * (1.16 + ((target.altitudeKm || 500) / 3500))
-      const satPos = latLongToVector3(lat, lon, rOrb)
-      const u = satPos.clone().normalize()
+      // Real SGP4 1-orbit ephemeris trajectory when satrec is available; fallback to inclination ring
+      let orbPts = target.satrec
+        ? computeSatelliteOrbitPoints(target.satrec, target.orbitPeriodMin, GLOBE_RADIUS, 128)
+        : null
 
-      // Calculate orbital plane normal based on inclination
-      const incRad = ((target.inclinationDeg || 51.6) * Math.PI) / 180
-      const lonRad = (lon * Math.PI) / 180
-      const orbNormal = new THREE.Vector3(
-        Math.sin(incRad) * Math.sin(lonRad),
-        Math.cos(incRad),
-        Math.sin(incRad) * Math.cos(lonRad)
-      ).normalize()
+      if (!orbPts) {
+        const rOrb = GLOBE_RADIUS * (1.16 + ((target.altitudeKm || 500) / 3500))
+        const satPos = latLongToVector3(lat, lon, rOrb)
+        const u = satPos.clone().normalize()
 
-      const v = new THREE.Vector3().crossVectors(orbNormal, u).normalize()
-      if (v.lengthSq() < 0.1) {
-        v.crossVectors(new THREE.Vector3(0, 1, 0), u).normalize()
-      }
+        const incRad = ((target.inclinationDeg || 51.6) * Math.PI) / 180
+        const lonRad = (lon * Math.PI) / 180
+        const orbNormal = new THREE.Vector3(
+          Math.sin(incRad) * Math.sin(lonRad),
+          Math.cos(incRad),
+          Math.sin(incRad) * Math.cos(lonRad)
+        ).normalize()
 
-      const orbPts = []
-      const orbitSteps = 128
-      for (let i = 0; i <= orbitSteps; i++) {
-        const theta = (i / orbitSteps) * Math.PI * 2
-        const pt = new THREE.Vector3()
-          .copy(u).multiplyScalar(Math.cos(theta))
-          .addScaledVector(v, Math.sin(theta))
-          .multiplyScalar(rOrb)
-        orbPts.push(pt)
+        const v = new THREE.Vector3().crossVectors(orbNormal, u).normalize()
+        if (v.lengthSq() < 0.1) {
+          v.crossVectors(new THREE.Vector3(0, 1, 0), u).normalize()
+        }
+
+        orbPts = []
+        const orbitSteps = 128
+        for (let i = 0; i <= orbitSteps; i++) {
+          const theta = (i / orbitSteps) * Math.PI * 2
+          const pt = new THREE.Vector3()
+            .copy(u).multiplyScalar(Math.cos(theta))
+            .addScaledVector(v, Math.sin(theta))
+            .multiplyScalar(rOrb)
+          orbPts.push(pt)
+        }
       }
 
       const orbGeo = new THREE.BufferGeometry().setFromPoints(orbPts)

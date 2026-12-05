@@ -212,15 +212,23 @@ export default function InfoPanel({ target, onClearTarget, onFlyToTarget }) {
               <span className="telemetry-label">INCLINATION</span>
               <span className="telemetry-value">{target.inclinationDeg}°</span>
             </div>
-            <div className="info-row">
-              <span className="telemetry-label">NEXT PASS</span>
-              <span className="telemetry-value highlight">
-                ~{(target.orbitPeriodMin || 92) - (Math.floor(Date.now() / 60000) % (target.orbitPeriodMin || 92))} MIN
-              </span>
-            </div>
+            {target.objectId && (
+              <div className="info-row">
+                <span className="telemetry-label">COSPAR ID</span>
+                <span className="telemetry-value">{target.objectId}</span>
+              </div>
+            )}
+            {target.eccentricity != null && (
+              <div className="info-row">
+                <span className="telemetry-label">ECCENTRICITY</span>
+                <span className="telemetry-value">{target.eccentricity}</span>
+              </div>
+            )}
             <div className="info-row">
               <span className="telemetry-label">ORBIT TRACK</span>
-              <span className="sat-orbit-tag">3D CLOSED RING</span>
+              <span className="sat-orbit-tag">
+                {target.satrec ? 'SGP4 EPHEMERIS' : 'ESTIMATED RING'}
+              </span>
             </div>
           </>
         )}

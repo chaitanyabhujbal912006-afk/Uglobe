@@ -112,21 +112,24 @@ export function useFlights() {
 
       try {
         let data = null
+        let hasLocalProxy = true
 
         // --- Attempt 1: Same-origin Vercel / Vite proxy → OpenSky ---
         try {
           const localRes = await fetch(OPENSKY_API_PATH, { signal: AbortSignal.timeout(10_000) })
           const ct = localRes.headers.get('content-type') || ''
-          if (localRes.ok && ct.includes('application/json')) {
+          if (localRes.status === 404 || !ct.includes('application/json')) {
+            hasLocalProxy = false
+          } else if (localRes.ok) {
             data = await localRes.json()
           }
         } catch {
-          // Fall through to CORS proxy attempt
+          // Network or timeout on local proxy
         }
 
-        // --- Attempt 2: Public CORS proxy → OpenSky (for static-only hosts) ---
-        if (!data || !Array.isArray(data.states)) {
-          const proxyRes = await fetch(CORS_PROXY, { signal: AbortSignal.timeout(12_000) })
+        // --- Attempt 2: Public CORS proxy → OpenSky (only on static-only hosts without /api/opensky) ---
+        if ((!data || !Array.isArray(data.states)) && !hasLocalProxy) {
+          const proxyRes = await fetch(CORS_PROXY, { signal: AbortSignal.timeout(10_000) })
           if (!proxyRes.ok) throw new Error(`proxy ${proxyRes.status}`)
           const wrapper = await proxyRes.json()
           data = JSON.parse(wrapper.contents)
