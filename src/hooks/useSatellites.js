@@ -14,8 +14,56 @@ const CELESTRAK_URL = 'https://celestrak.org/NORAD/elements/gp.php?GROUP=visual&
 const CELESTRAK_CORS_PROXY = `https://api.allorigins.win/get?url=${encodeURIComponent(CELESTRAK_URL)}`
 
 const GP_REFRESH_MS = 300_000 // refetch orbital elements every 5 min
-const GP_RETRY_MS = 15_000 // quick retry when in fallback mode
+const GP_RETRY_BASE_MS = 30_000 // exponential backoff base on error
+const GP_CACHE_KEY = 'uglobe_celestrak_gp_v1'
+const GP_CACHE_TTL_MS = 6 * 60 * 60 * 1000 // 6h valid SGP4 ephemeris window
 const PROPAGATE_INTERVAL_MS = 2_000 // real-time SGP4 position step every 2s
+
+function buildRecordsFromOMM(data) {
+  const records = []
+  const capped = (data || []).slice(0, 200)
+  for (let i = 0; i < capped.length; i++) {
+    const omm = capped[i]
+    try {
+      const satrec = json2satrec(omm)
+      if (!satrec || satrec.error) continue
+      records.push({
+        id: `sat_${omm.NORAD_CAT_ID || i}`,
+        name: omm.OBJECT_NAME || `SAT-${omm.NORAD_CAT_ID}`,
+        noradId: omm.NORAD_CAT_ID,
+        objectId: omm.OBJECT_ID || null,
+        eccentricity: omm.ECCENTRICITY != null ? Number(omm.ECCENTRICITY).toFixed(5) : null,
+        satrec,
+        orbitPeriodMin: Math.round(omm.MEAN_MOTION ? 1440 / omm.MEAN_MOTION : 92),
+        inclinationDeg: Number((omm.INCLINATION ?? 51.6).toFixed(1)),
+      })
+    } catch {
+      // Skip invalid OMM entries
+    }
+  }
+  return records
+}
+
+function readCachedGP() {
+  try {
+    const raw = localStorage.getItem(GP_CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || !Array.isArray(parsed.data)) return null
+    if (Date.now() - (parsed.ts || 0) > GP_CACHE_TTL_MS) return null
+    return parsed.data
+  } catch {
+    return null
+  }
+}
+
+function writeCachedGP(data) {
+  try {
+    localStorage.setItem(GP_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: data.slice(0, 200) }))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 /**
  * Computes a full 1-orbit 3D trajectory around the globe from a real SGP4 satrec.
@@ -133,6 +181,21 @@ export function useSatellites() {
   useEffect(() => {
     let isMounted = true
     let fetchTimeoutId
+    let retryAttempt = 0
+
+    // Seed immediately from cached GP ephemeris if valid so SGP4 starts instantly
+    const cachedData = readCachedGP()
+    if (cachedData) {
+      const cachedRecords = buildRecordsFromOMM(cachedData)
+      const cachedProp = propagateSatellites(cachedRecords, new Date())
+      if (cachedProp.length > 0) {
+        satRecordsRef.current = cachedRecords
+        hasLiveRef.current = true
+        setSatellites(cachedProp)
+        setStatus('live')
+        setIsMockData(false)
+      }
+    }
 
     async function fetchSatellites() {
       let succeeded = false
@@ -165,41 +228,24 @@ export function useSatellites() {
           throw new Error('empty CelesTrak dataset')
         }
 
-        const records = []
-        const capped = data.slice(0, 200)
-        for (let i = 0; i < capped.length; i++) {
-          const omm = capped[i]
-          try {
-            const satrec = json2satrec(omm)
-            if (!satrec || satrec.error) continue
-            records.push({
-              id: `sat_${omm.NORAD_CAT_ID || i}`,
-              name: omm.OBJECT_NAME || `SAT-${omm.NORAD_CAT_ID}`,
-              noradId: omm.NORAD_CAT_ID,
-              objectId: omm.OBJECT_ID || null,
-              eccentricity: omm.ECCENTRICITY != null ? Number(omm.ECCENTRICITY).toFixed(5) : null,
-              satrec,
-              orbitPeriodMin: Math.round(omm.MEAN_MOTION ? 1440 / omm.MEAN_MOTION : 92),
-              inclinationDeg: Number((omm.INCLINATION ?? 51.6).toFixed(1)),
-            })
-          } catch {
-            // Skip invalid OMM entries
-          }
-        }
-
+        const records = buildRecordsFromOMM(data)
         const propagated = propagateSatellites(records, new Date())
         if (propagated.length === 0) throw new Error('SGP4 propagation yielded 0 satellites')
+
+        writeCachedGP(data)
 
         if (isMounted) {
           satRecordsRef.current = records
           hasLiveRef.current = true
           succeeded = true
+          retryAttempt = 0
           setSatellites(propagated)
           setStatus('live')
           setIsMockData(false)
         }
       } catch (err) {
-        console.warn('[useSatellites] CelesTrak fetch failed, using fallback mock data:', err.message)
+        console.warn('[useSatellites] CelesTrak fetch failed:', err.message)
+        retryAttempt += 1
         if (isMounted) {
           if (!hasLiveRef.current) {
             satRecordsRef.current = []
@@ -210,7 +256,8 @@ export function useSatellites() {
         }
       } finally {
         if (isMounted) {
-          fetchTimeoutId = setTimeout(fetchSatellites, succeeded ? GP_REFRESH_MS : GP_RETRY_MS)
+          const retryDelay = Math.min(180_000, GP_RETRY_BASE_MS * Math.pow(2, Math.max(0, retryAttempt - 1)))
+          fetchTimeoutId = setTimeout(fetchSatellites, succeeded ? GP_REFRESH_MS : retryDelay)
         }
       }
     }
