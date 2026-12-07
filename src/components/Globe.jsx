@@ -1042,8 +1042,12 @@ export default function Globe({
             vec3 nightSurf  = mix(nightOcean, nightLand, landMask);
             vec3 nightEdge  = vec3(0.20, 0.82, 0.85) * borderEdge * mix(0.25, 0.55, uShowBorders);
 
+            // Subtle atmospheric twilight band along the solar terminator
+            float twilight = exp(-pow(sunDot * 7.5, 2.0)) * 0.22;
+            vec3 twilightGlow = vec3(0.95, 0.48, 0.22) * twilight;
+
             vec3 gridCol = vec3(0.3, 0.85, 0.95) * grid1 * 0.20 + vec3(0.2, 0.7, 0.9) * grid2 * 0.08;
-            finalCol = mix(nightSurf + nightEdge, daySurf + dayEdge, dayFactor) + gridCol + rimGlow * 0.85;
+            finalCol = mix(nightSurf + nightEdge, daySurf + dayEdge, dayFactor) + twilightGlow + gridCol + rimGlow * 0.85;
           } else {
             // Default Cyber Grid Mode — unmistakable landmasses & countries
             vec3 oceanCol = mix(
@@ -1793,8 +1797,8 @@ export default function Globe({
             '600 8.5px "JetBrains Mono", monospace',
             'rgba(88, 255, 219, 0.62)',
             'rgba(4, 10, 22, 0.85)',
-            0.28,
-            8,
+            0.36,
+            10,
             4,
             false
           )
@@ -1969,6 +1973,14 @@ export default function Globe({
       ringMaterial.dispose()
       trailGeometry.dispose()
       trailMaterial.dispose()
+      ;[measureGroup, trajectoryGroup].forEach((grp) => {
+        while (grp.children.length > 0) {
+          const child = grp.children[0]
+          grp.remove(child)
+          child.geometry?.dispose()
+          child.material?.dispose()
+        }
+      })
       if (container.contains(renderer.domElement)) container.removeChild(renderer.domElement)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
