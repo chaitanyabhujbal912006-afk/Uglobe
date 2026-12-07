@@ -831,6 +831,8 @@ export default function App() {
 
       <InfoPanel
         target={selectedTarget}
+        flights={flights}
+        earthquakes={earthquakes}
         onClearTarget={() => setSelectedTarget(null)}
         onFlyToTarget={handleFlyToTarget}
       />

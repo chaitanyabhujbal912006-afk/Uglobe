@@ -1,10 +1,74 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { playClickSound, playTargetLockSound } from '../utils/soundEngine.js'
 import { formatLatLon } from '../utils/geography.js'
 
-export default function InfoPanel({ target, onClearTarget, onFlyToTarget }) {
+const COUNTRY_NAME_ALIASES = {
+  'United States of America': ['united states', 'usa'],
+  Russia: ['russian federation', 'russia'],
+  'South Korea': ['republic of korea', 'south korea'],
+  'North Korea': ['democratic people', 'north korea'],
+  'United Kingdom': ['united kingdom'],
+  Taiwan: ['taiwan'],
+  Iran: ['iran'],
+  Syria: ['syria'],
+  Vietnam: ['viet nam', 'vietnam'],
+  Bolivia: ['bolivia'],
+  Venezuela: ['venezuela'],
+  Tanzania: ['tanzania'],
+}
+
+export default function InfoPanel({
+  target,
+  flights = [],
+  earthquakes = [],
+  onClearTarget,
+  onFlyToTarget,
+}) {
   const [unitMode, setUnitMode] = useState('aviation') // 'aviation' | 'metric'
   const [copied, setCopied] = useState(false)
+
+  const countryStats = useMemo(() => {
+    if (!target || target.type !== 'country') return null
+    const box = target.mainlandBbox || target.bbox
+    let airspaceCount = 0
+    let carrierCount = 0
+    let seismicCount = 0
+
+    const aliases = COUNTRY_NAME_ALIASES[target.name] || [target.name?.toLowerCase()]
+    const normName = (target.name || '').toLowerCase()
+
+    if (box) {
+      for (let i = 0; i < flights.length; i++) {
+        const f = flights[i]
+        if (
+          f.latitude >= box.minLat &&
+          f.latitude <= box.maxLat &&
+          f.longitude >= box.minLon &&
+          f.longitude <= box.maxLon
+        ) {
+          airspaceCount++
+        }
+        const oc = (f.originCountry || '').toLowerCase()
+        if (oc && (oc === normName || aliases.some((a) => oc.includes(a)))) {
+          carrierCount++
+        }
+      }
+
+      for (let i = 0; i < earthquakes.length; i++) {
+        const eq = earthquakes[i]
+        if (
+          eq.latitude >= box.minLat - 1.5 &&
+          eq.latitude <= box.maxLat + 1.5 &&
+          eq.longitude >= box.minLon - 1.5 &&
+          eq.longitude <= box.maxLon + 1.5
+        ) {
+          seismicCount++
+        }
+      }
+    }
+
+    return { airspaceCount, carrierCount, seismicCount }
+  }, [target, flights, earthquakes])
 
   if (!target) return null
 
@@ -306,6 +370,28 @@ export default function InfoPanel({ target, onClearTarget, onFlyToTarget }) {
               <span className="telemetry-label">CENTROID</span>
               <span className="telemetry-value">{formatLatLon(target.latitude, target.longitude)}</span>
             </div>
+            {countryStats && (
+              <>
+                <div className="info-row">
+                  <span className="telemetry-label">AIRSPACE TRAFFIC</span>
+                  <span className="telemetry-value highlight">
+                    {countryStats.airspaceCount.toLocaleString()} FLIGHTS IN REGION
+                  </span>
+                </div>
+                <div className="info-row">
+                  <span className="telemetry-label">NATIONAL CARRIERS</span>
+                  <span className="telemetry-value">
+                    {countryStats.carrierCount.toLocaleString()} ACTIVE
+                  </span>
+                </div>
+                <div className="info-row">
+                  <span className="telemetry-label">SEISMIC (7D)</span>
+                  <span className="telemetry-value">
+                    {countryStats.seismicCount.toLocaleString()} EVENTS
+                  </span>
+                </div>
+              </>
+            )}
           </>
         )}
 
