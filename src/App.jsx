@@ -151,6 +151,15 @@ export default function App() {
       } else if (e.key === '4') {
         playFilterSound()
         setActiveLayer('earthquakes')
+      } else if (e.key === 'b' || e.key === 'B') {
+        playFilterSound()
+        setShowCountryBorders(prev => !prev)
+      } else if (e.key === 'l' || e.key === 'L') {
+        playFilterSound()
+        setShowCountryLabels(prev => !prev)
+      } else if (e.key === 'g' || e.key === 'G') {
+        playFilterSound()
+        setShowGeoGrid(prev => !prev)
       } else if (e.key === 'h' || e.key === 'H' || e.key === '?') {
         playIntelChime()
         setIsIntelOpen(prev => !prev)
@@ -530,6 +539,7 @@ export default function App() {
         <div className="region-selector">
           <span className="region-title">QUICK FOCUS:</span>
           <button className="region-btn" onClick={() => handleRegionJump(38, -97)}>🗽 NA</button>
+          <button className="region-btn" onClick={() => handleRegionJump(-15, -60)}>🌎 SA</button>
           <button className="region-btn" onClick={() => handleRegionJump(48, 15)}>🇪🇺 EU</button>
           <button className="region-btn" onClick={() => handleRegionJump(25, 115)}>🌏 APAC</button>
           <button className="region-btn" onClick={() => handleRegionJump(15, 30)}>🌍 MEA</button>

@@ -88,7 +88,9 @@ npx netlify-cli deploy --prod --dir=dist
 ## 📊 Production Checklist
 
 ### ✅ Completed
-- [x] Missing `continents.geojson` fixed
+- [x] Natural Earth 1:50m country borders, coastlines, & interactive selection (`world-atlas`)
+- [x] Same-origin Vercel serverless proxies (`/api/opensky`, `/api/celestrak`) eliminating CORS blocks
+- [x] Real-time SGP4 satellite propagation (`satellite.js`) with localStorage ephemeris cache
 - [x] React Error Boundary added
 - [x] Loading states implemented
 - [x] Mock data indicators
@@ -96,20 +98,19 @@ npx netlify-cli deploy --prod --dir=dist
 - [x] Environment configuration setup
 - [x] Reduced motion support
 - [x] Accessibility focus indicators
-- [x] Production build verified
+- [x] Production build verified with manual chunk splitting (`three`, `world-atlas`, `satellite`)
 - [x] Mobile responsive design
 - [x] PWA-ready viewport configuration
+- [x] Three.js geometries, textures, and groups cleanly disposed on unmount
 
 ### 🔄 Recommended Enhancements (Post-Launch)
 - [ ] Add Sentry for error tracking
 - [ ] Implement Google Analytics / Plausible
 - [ ] Set up monitoring (UptimeRobot, Checkly)
 - [ ] Add user preferences persistence (localStorage)
-- [ ] Create backend proxy to eliminate CORS dependency
 - [ ] Implement service worker for PWA offline support
 - [ ] Add volume control slider for sound engine
 - [ ] Performance: Delta updates for instanced meshes
-- [ ] Fix Three.js memory leaks in Globe cleanup
 - [ ] Add comprehensive test coverage
 
 ---

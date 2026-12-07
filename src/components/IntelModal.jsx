@@ -41,7 +41,7 @@ export default function IntelModal({ isOpen, onClose }) {
                   <span className="card-feed">CELESTRAK & NORAD</span>
                 </div>
                 <p className="card-desc">
-                  Two-Line Element (TLE) ephemeris tracking real-time orbital paths for ISS (Zarya), Hubble, Tiangong, and active satellites.
+                  Live OMM orbital ephemeris propagated in real time via SGP4 for ISS (Zarya), Hubble, Tiangong, and active satellites.
                 </p>
               </div>
 
@@ -84,6 +84,10 @@ export default function IntelModal({ isOpen, onClose }) {
               <div className="shortcut-item">
                 <kbd>1</kbd> - <kbd>4</kbd>
                 <span>Switch Data Layers (All / Air / Space / Seismic)</span>
+              </div>
+              <div className="shortcut-item">
+                <kbd>B</kbd> / <kbd>L</kbd> / <kbd>G</kbd>
+                <span>Toggle Borders, Labels, or Geographic Grid</span>
               </div>
               <div className="shortcut-item">
                 <kbd>H</kbd> or <kbd>?</kbd>
