@@ -102,12 +102,12 @@ npx netlify-cli deploy --prod --dir=dist
 - [x] Mobile responsive design
 - [x] PWA-ready viewport configuration
 - [x] Three.js geometries, textures, and groups cleanly disposed on unmount
+- [x] User preferences persisted in localStorage (`renderMode`, `atmosphereTheme`, `geoLayers`, `audioOn`)
 
 ### 🔄 Recommended Enhancements (Post-Launch)
 - [ ] Add Sentry for error tracking
 - [ ] Implement Google Analytics / Plausible
 - [ ] Set up monitoring (UptimeRobot, Checkly)
-- [ ] Add user preferences persistence (localStorage)
 - [ ] Implement service worker for PWA offline support
 - [ ] Add volume control slider for sound engine
 - [ ] Performance: Delta updates for instanced meshes

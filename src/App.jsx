@@ -23,7 +23,19 @@ import {
   playSatelliteTelemetry,
 } from './utils/soundEngine.js'
 
+const PREFS_STORAGE_KEY = 'uglobe_prefs_v1'
+
+function loadSavedPrefs() {
+  try {
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY)
+    return raw ? JSON.parse(raw) : {}
+  } catch {
+    return {}
+  }
+}
+
 export default function App() {
+  const savedPrefs = useMemo(() => loadSavedPrefs(), [])
   const { flights, status: flightStatus, lastUpdated, isMockData: flightsMock } = useFlights()
   const { earthquakes, isMockData: earthquakesMock } = useEarthquakes()
   const { satellites, isMockData: satellitesMock } = useSatellites()
@@ -34,18 +46,18 @@ export default function App() {
   const [filterQuery, setFilterQuery] = useState('')
   const [activeLayer, setActiveLayer] = useState('all') // 'all' | 'flights' | 'satellites' | 'earthquakes'
 
-  // Control States
+  // Control States (initialized from saved user preferences)
   const [minAltitude, setMinAltitude] = useState(0)
   const [maxAltitude, setMaxAltitude] = useState(15000)
   const [minMagnitude, setMinMagnitude] = useState(0)
-  const [renderMode, setRenderMode] = useState('grid') // 'grid' | 'solar' | 'night'
+  const [renderMode, setRenderMode] = useState(() => savedPrefs.renderMode || 'grid') // 'grid' | 'solar' | 'night'
   const [cinematicMode, setCinematicMode] = useState(false)
-  const [atmosphereTheme, setAtmosphereTheme] = useState('cyan') // 'cyan' | 'amber' | 'matrix' | 'violet'
-  const [showCountryBorders, setShowCountryBorders] = useState(true)
-  const [showCountryLabels, setShowCountryLabels] = useState(true)
-  const [showGeoGrid, setShowGeoGrid] = useState(true)
+  const [atmosphereTheme, setAtmosphereTheme] = useState(() => savedPrefs.atmosphereTheme || 'cyan') // 'cyan' | 'amber' | 'matrix' | 'violet'
+  const [showCountryBorders, setShowCountryBorders] = useState(() => savedPrefs.showCountryBorders ?? true)
+  const [showCountryLabels, setShowCountryLabels] = useState(() => savedPrefs.showCountryLabels ?? true)
+  const [showGeoGrid, setShowGeoGrid] = useState(() => savedPrefs.showGeoGrid ?? true)
   const [hoverGeo, setHoverGeo] = useState(null)
-  const [audioOn, setAudioOn] = useState(true)
+  const [audioOn, setAudioOn] = useState(() => savedPrefs.audioOn ?? true)
   const [droneOn, setDroneOn] = useState(false)
   const [measureMode, setMeasureMode] = useState(false)
   const [measurePoints, setMeasurePoints] = useState([])
@@ -65,6 +77,28 @@ export default function App() {
   const flyToLocationRef = useRef(null)
   const flyToPresetRef = useRef(null)
   const tourIndexRef = useRef(0)
+
+  useEffect(() => {
+    setAudioEnabled(audioOn)
+  }, [audioOn])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        PREFS_STORAGE_KEY,
+        JSON.stringify({
+          renderMode,
+          atmosphereTheme,
+          showCountryBorders,
+          showCountryLabels,
+          showGeoGrid,
+          audioOn,
+        })
+      )
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [renderMode, atmosphereTheme, showCountryBorders, showCountryLabels, showGeoGrid, audioOn])
 
   useEffect(() => {
     const timer = setInterval(() => {
