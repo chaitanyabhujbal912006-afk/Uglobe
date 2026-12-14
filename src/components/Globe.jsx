@@ -1859,9 +1859,25 @@ export default function Globe({
     if (onFlyToPresetReady) onFlyToPresetReady(flyToPreset)
 
 
+    // WebGL context loss / restoration resilience
+    let contextLost = false
+    function handleContextLost(e) {
+      e.preventDefault()
+      contextLost = true
+      cancelAnimationFrame(animationFrameId)
+    }
+    function handleContextRestored() {
+      contextLost = false
+      geoTexture.needsUpdate = true
+      animate()
+    }
+    renderer.domElement.addEventListener('webglcontextlost', handleContextLost)
+    renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored)
+
     // Animation loop
     let animationFrameId
     function animate() {
+      if (contextLost) return
       animationFrameId = requestAnimationFrame(animate)
 
       // Cinematic Mode or Normal Rotation
@@ -1935,6 +1951,8 @@ export default function Globe({
       renderer.domElement.removeEventListener('pointerup', handlePointerUp)
       renderer.domElement.removeEventListener('pointermove', handlePointerMove)
       renderer.domElement.removeEventListener('pointerleave', handlePointerLeave)
+      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost)
+      renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored)
       controls.dispose()
       composer.dispose()
       renderer.dispose()
