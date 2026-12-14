@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 
 const USGS_25_WEEK_URL = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson'
 
@@ -36,13 +36,14 @@ export function useEarthquakes() {
   const [earthquakes, setEarthquakes] = useState([])
   const [status, setStatus] = useState('loading')
   const [isMockData, setIsMockData] = useState(false)
+  const hasLiveRef = useRef(false)
 
   useEffect(() => {
     let isMounted = true
 
     async function fetchEarthquakes() {
       try {
-        const res = await fetch(USGS_25_WEEK_URL)
+        const res = await fetch(USGS_25_WEEK_URL, { signal: AbortSignal.timeout(10_000) })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const data = await res.json()
 
@@ -57,17 +58,22 @@ export function useEarthquakes() {
           url: f.properties.url,
         }))
 
+        if (list.length === 0) throw new Error('empty USGS response')
+
         if (isMounted) {
-          setEarthquakes(list.length ? list : generateMockEarthquakes())
+          hasLiveRef.current = true
+          setEarthquakes(list)
           setStatus('live')
-          setIsMockData(list.length === 0)
+          setIsMockData(false)
         }
       } catch (err) {
         console.warn('USGS 2.5_week GeoJSON fetch failed, using fallback mock dataset:', err)
         if (isMounted) {
-          setEarthquakes(generateMockEarthquakes())
+          if (!hasLiveRef.current) {
+            setEarthquakes(generateMockEarthquakes())
+            setIsMockData(true)
+          }
           setStatus('error')
-          setIsMockData(true)
         }
       }
     }

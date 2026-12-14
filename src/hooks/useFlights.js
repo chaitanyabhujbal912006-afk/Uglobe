@@ -106,8 +106,10 @@ export function useFlights() {
   useEffect(() => {
     let cancelled = false
     let timeoutId
+    let retryAttempt = 0
 
     async function fetchFlights() {
+      let succeeded = false
       if (!hasLoadedOnce.current) setStatus('loading')
 
       try {
@@ -149,6 +151,8 @@ export function useFlights() {
           )
 
         if (!cancelled) {
+          succeeded = true
+          retryAttempt = 0
           setFlights(parsed)
           setStatus('live')
           setIsMockData(false)
@@ -160,6 +164,7 @@ export function useFlights() {
         // Any failure (CORS, 429, parse error, timeout) lands here.
         // We silently serve mock data so the globe always shows aircraft.
         console.warn('[useFlights] API unavailable, using mock flights:', err.message)
+        retryAttempt += 1
         if (!cancelled) {
           // Only replace with mocks on the first load; keep real data on retry failures
           if (!hasLoadedOnce.current) {
@@ -172,7 +177,8 @@ export function useFlights() {
         }
       } finally {
         if (!cancelled) {
-          timeoutId = setTimeout(fetchFlights, REFRESH_INTERVAL_MS)
+          const retryDelay = Math.min(90_000, 20_000 * Math.pow(2, Math.max(0, retryAttempt - 1)))
+          timeoutId = setTimeout(fetchFlights, succeeded ? REFRESH_INTERVAL_MS : retryDelay)
         }
       }
     }
