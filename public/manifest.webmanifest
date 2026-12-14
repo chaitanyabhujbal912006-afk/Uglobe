@@ -1,0 +1,17 @@
+{
+  "name": "UGLOBE // Planetary Telemetry & Aerospace Intelligence",
+  "short_name": "UGLOBE",
+  "description": "Real-time 3D aerospace and planetary telemetry visualizer tracking live global flights, SGP4 satellites, USGS earthquakes, and 50m world geography.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#030712",
+  "theme_color": "#030712",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
