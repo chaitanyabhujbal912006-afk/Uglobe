@@ -4,16 +4,17 @@
 
 🌐 **[Live Demo](https://uglobe.vercel.app)**
 
-![UGLOBE Screenshot](https://via.placeholder.com/1200x630/030712/00f3ff?text=UGLOBE+Real-Time+Aerospace+Tracker)
+![UGLOBE Screenshot](./public/og-image.png)
 
 ---
 
 ## ✨ Features
 
 ### 🛰️ Multi-Layer Real-Time Tracking
-- **✈️ Commercial Flights** — Live ADS-B data from OpenSky Network (~300+ aircraft)
-- **🛰️ LEO Satellites** — Orbital tracking via CelesTrak (ISS, Starlink, Hubble, etc.)
-- **🌋 Seismic Events** — USGS earthquake data (M2.5+ past week)
+- **✈️ Commercial Flights** — Live ADS-B data from OpenSky Network via `/api/opensky` proxy
+- **🛰️ LEO Satellites** — Live CelesTrak OMM/GP orbital elements propagated in real time with `satellite.js` SGP4 & predicted orbit ground tracks
+- **🌋 Seismic Events** — Live USGS earthquake telemetry (M2.5+ past 7 days)
+- **🗺️ Sovereign Geography** — 1:50m Natural Earth vector borders, 241 interactive countries/territories, sovereign hover readout, and in-country airspace/seismic analytics
 
 ### 🎮 Interactive 3D Globe
 - **Three.js powered** — Hardware-accelerated WebGL rendering
@@ -34,11 +35,11 @@
 - **Ambient drone** — Deep space atmosphere (toggleable)
 
 ### ⌨️ Power User Features
-- **Keyboard shortcuts** — `/` search, `Space` cinematic, `M` measure, `T` tour
-- **Auto-tour mode** — Autonomous planetary flyby
-- **Multi-parameter filters** — Altitude, magnitude, callsign search
-- **Regional quick-jump** — NA, EU, APAC, MEA, OCE presets
-- **Responsive HUD** — Mobile-optimized collapsible controls
+- **Keyboard shortcuts** — `/` search, `Space` cinematic, `M` measure, `T` tour, `B` borders, `L` labels, `G` atmosphere
+- **Nations & Target Drawer** — Searchable Radar drawer across Flights, Satellites, Quakes, and all 241 Nations
+- **Multi-parameter filters** — Altitude, magnitude, and callsign/country search with persisted `localStorage` preferences
+- **Regional quick-jump** — NA, EU, APAC, SA, MEA, OCE presets
+- **Responsive HUD** — Mobile-optimized collapsible controls & PWA manifest support
 
 ---
 
@@ -67,10 +68,11 @@ npm run preview
 - **React 18** — UI framework
 - **Three.js** — 3D rendering engine
 - **Vite** — Build tool and dev server
+- **world-atlas & topojson-client** — 1:50m Natural Earth country polygons and borders
+- **satellite.js** — Real-time SGP4 orbital propagation
+- **Vercel Serverless Functions** — `/api/opensky`, `/api/celestrak`, and `/api/health` proxies
 - **Web Audio API** — Procedural sound synthesis
-- **OpenSky Network** — Live flight data
-- **CelesTrak** — Satellite orbital elements
-- **USGS** — Earthquake telemetry
+- **OpenSky Network, CelesTrak & USGS** — Live telemetry feeds
 
 ---
 
