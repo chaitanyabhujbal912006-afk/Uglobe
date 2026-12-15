@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
 import { playClickSound, playTargetLockSound } from '../utils/soundEngine.js'
+import { getCountryDataset, formatLatLon } from '../utils/geography.js'
 
 export default function TargetFeedDrawer({
   isOpen,
@@ -11,7 +12,7 @@ export default function TargetFeedDrawer({
   onSelectTarget,
   onFlyToTarget,
 }) {
-  const [tab, setTab] = useState('all') // 'all' | 'flights' | 'satellites' | 'earthquakes'
+  const [tab, setTab] = useState('all') // 'all' | 'flights' | 'satellites' | 'earthquakes' | 'countries'
   const [search, setSearch] = useState('')
 
   // Sort and select top interesting items
@@ -60,6 +61,27 @@ export default function TargetFeedDrawer({
           icon: '🌋',
         }))
       list.push(...topQuakes)
+    }
+
+    if (tab === 'countries') {
+      const { countries } = getCountryDataset()
+      const countryItems = countries.map((c) => ({
+        type: 'country',
+        id: c.id,
+        name: c.name,
+        latitude: c.centroid.lat,
+        longitude: c.centroid.lon,
+        bbox: c.bbox,
+        mainlandBbox: c.mainlandBbox,
+        totalArea: c.totalArea,
+        category: 'country',
+        displayTitle: c.name,
+        displaySub: `${formatLatLon(c.centroid.lat, c.centroid.lon)}`,
+        badge: c.id ? `ISO ${c.id}` : 'TER',
+        badgeColor: 'amber',
+        icon: '🗺️',
+      }))
+      list.push(...countryItems)
     }
 
     if (search.trim()) {
@@ -132,13 +154,19 @@ export default function TargetFeedDrawer({
         >
           🌋 QUAKES
         </button>
+        <button
+          className={`drawer-tab ${tab === 'countries' ? 'active' : ''}`}
+          onClick={() => { playClickSound(); setTab('countries') }}
+        >
+          🗺️ NATIONS
+        </button>
       </div>
 
       {/* Search Input */}
       <div className="drawer-search-box">
         <input
           type="text"
-          placeholder="Filter feed (e.g. ISS, BA, M5)..."
+          placeholder="Filter feed (e.g. ISS, India, M5)..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="drawer-search-input"
@@ -162,7 +190,7 @@ export default function TargetFeedDrawer({
 
             return (
               <div
-                key={`${item.category}-${item.id || item.noradId || item.callsign || idx}`}
+                key={`${item.category}-${item.id || item.noradId || item.callsign || 'item'}-${idx}`}
                 className={`drawer-item ${isSelected ? 'selected' : ''}`}
                 onClick={() => handleItemClick(item)}
               >

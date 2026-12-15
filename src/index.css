@@ -2101,9 +2101,10 @@ button:focus-visible {
 .drawer-tab {
   flex: 1;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 600;
-  padding: 7px 6px;
+  padding: 7px 4px;
+  white-space: nowrap;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-cyan);
   background: rgba(0, 0, 0, 0.35);
@@ -2250,6 +2251,11 @@ button:focus-visible {
 .item-badge.yellow {
   color: var(--yellow-neon);
   background: rgba(255, 217, 61, 0.14);
+}
+
+.item-badge.amber {
+  color: var(--amber-neon);
+  background: rgba(255, 170, 0, 0.14);
 }
 
 .item-lock-btn {
